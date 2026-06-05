@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="assets/favicon-wbs.svg?v=1" type="image/svg+xml" />
+  <title>메뉴별 일정표</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="css/requests.css?v=1.4.204" />
+  <style>
+    :root {
+      --bg: #f4f2f7;
+      --card: #faf9fc;
+      --border: #d8d4e0;
+      --text: #3a3842;
+      --text-muted: #6b6778;
+      --accent: #8b7fa8;
+      --accent-soft: #ebe7f3;
+      --shadow: rgba(58, 56, 66, 0.08);
+      --design-bg: #ece8f2;
+      --design-head: #ddd6ea;
+      --design-cell: #f6f4fa;
+      --publish-bg: #e4eaf0;
+      --publish-head: #cdd8e4;
+      --publish-cell: #f2f5f8;
+      --dev-bg: #e2ebe2;
+      --dev-head: #c5d6c5;
+      --dev-cell: #f2f6f2;
+      --selected: #f0ebe8;
+      --danger: #c47a7a;
+      --success: #6b9a7a;
+      --kpi-bg: #fff;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      width: 100%;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.4;
+    }
+
+    .page {
+      width: 100%;
+      max-width: 100%;
+      margin: 0 auto;
+      padding: 16px 20px 32px;
+      box-sizing: border-box;
+    }
+
+    /* 제목 · KPI · 툴바 · 테이블 — 테이블 폭에 맞춰 한 덩어리로 확장 (WBS와 분리) */
+    .menu-schedule-layout,
+    .menu-schedule-container.page-stack {
+      width: fit-content;
+      min-width: 100%;
+      max-width: none;
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    .menu-schedule-layout .page-header,
+    .menu-schedule-layout .kpi-row,
+    .menu-schedule-layout .toolbar,
+    .menu-schedule-container .kpi-row,
+    .menu-schedule-container .toolbar {
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .page-header {
+      margin-bottom: 12px;
+    }
+    .page-title-input {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      margin: 0;
+      padding: 2px 0 8px;
+      border: none;
+      border-bottom: 2px solid #4a4560;
+      border-radius: 0;
+      background: transparent;
+      font-family: inherit;
+      font-size: 22px;
+      font-weight: 600;
+      color: #4a4560;
+      line-height: 1.3;
+      outline: none;
+    }
+    .page-title-input::placeholder {
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+    .page-title-input:focus {
+      border-bottom-color: var(--accent);
+    }
+
+    .admin-only {
+      display: none !important;
+    }
+    .page-title-input:read-only {
+      cursor: default;
+      border-bottom-color: var(--border);
+    }
+    body.menu-schedule-super-admin .toolbar-admin-block.admin-only {
+      display: inline-flex !important;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .toolbar .toolbar-sheet-actions {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kpi-row {
+      display: grid;
+      width: 100%;
+      /* % + gap 조합 시 행이 컨테이너보다 넓어짐 → fr로 gap 포함 분배 */
+      grid-template-columns: repeat(4, minmax(0, 3fr)) repeat(3, minmax(0, 4fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .kpi-card {
+      min-width: 0;
+      background: var(--kpi-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 1px 2px var(--shadow);
+    }
+    .kpi-card .label {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .kpi-card .value {
+      font-size: 15px;
+      font-weight: 600;
+      color: #4a4560;
+    }
+    .kpi-card .kpi-stats {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: nowrap;
+      gap: 10px;
+      line-height: 1.2;
+    }
+    .kpi-card .kpi-count {
+      font-size: 18px;
+      font-weight: 700;
+      color: #4a4560;
+    }
+    .kpi-card .kpi-sep {
+      font-size: 14px;
+      font-weight: 300;
+      color: #c5c0cc;
+      user-select: none;
+    }
+    .kpi-card .kpi-done {
+      font-size: 13px;
+      font-weight: 500;
+      color: #3d6b4a;
+      white-space: nowrap;
+    }
+    .kpi-card.total {
+      background: #4a4560;
+      border-color: #3a3842;
+      box-shadow: 0 2px 6px rgba(58, 56, 66, 0.18);
+    }
+    .kpi-card.total .label {
+      color: rgba(255, 255, 255, 0.78);
+    }
+    .kpi-card.total .kpi-count {
+      color: #fff;
+      font-size: 20px;
+    }
+    .kpi-card.total .kpi-sep {
+      color: rgba(255, 255, 255, 0.38);
+    }
+    .kpi-card.total .kpi-done {
+      color: rgba(255, 255, 255, 0.9);
+    }
+    .kpi-card.period {
+      border-color: #ccc9d4;
+    }
+    .kpi-card.period-design {
+      background: #ebe7f3;
+    }
+    .kpi-card.period-design .label { color: #5c5470; }
+    .kpi-card.period-publish {
+      background: #e4eaf0;
+    }
+    .kpi-card.period-publish .label { color: #4a5568; }
+    .kpi-card.period-dev {
+      background: #e2ebe2;
+    }
+    .kpi-card.period-dev .label { color: #4a5c4a; }
+    .kpi-card.period .value {
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: #3a3842;
+    }
+
+    .toolbar {
+      width: 100%;
+      max-width: 100%;
+      margin-bottom: 10px;
+      padding: 10px 14px;
+      box-sizing: border-box;
+      background: linear-gradient(180deg, #fdfcfe 0%, #f3f1f7 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: 0 2px 8px var(--shadow);
+    }
+
+    .menu-schedule-toolbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .menu-schedule-toolbar-left,
+    .menu-schedule-toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .menu-schedule-toolbar-right {
+      flex: 0 0 auto;
+      margin-left: auto;
+      justify-content: flex-end;
+    }
+    .menu-schedule-toolbar-left {
+      flex: 1 1 auto;
+    }
+    .toolbar .divider {
+      width: 1px;
+      height: 26px;
+      background: linear-gradient(180deg, transparent, #ccc9d4, transparent);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+    .toolbar-filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .toolbar-search {
+      width: 320px;
+      min-width: 220px;
+      max-width: 360px;
+      flex: 0 1 320px;
+      padding: 8px 12px 8px 36px;
+      border: 1px solid #c9c3d4;
+      border-radius: 9px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text);
+      background-color: #fff;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236b6778' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M11 11l3 3'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: 12px center;
+      box-shadow: inset 0 1px 2px rgba(58, 56, 66, 0.05);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .toolbar-search::placeholder {
+      color: #8a8494;
+    }
+    .toolbar-search:hover {
+      border-color: #b5adc4;
+    }
+    .toolbar-search:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(139, 127, 168, 0.22), inset 0 1px 2px rgba(58, 56, 66, 0.04);
+    }
+    .toolbar-select {
+      padding: 8px 34px 8px 12px;
+      border: 1px solid #c9c3d4;
+      border-radius: 9px;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 500;
+      color: #4a4560;
+      cursor: pointer;
+      background-color: #fff;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%236b6778' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #fcfbfe 0%, #f0ecf6 100%);
+      background-repeat: no-repeat, no-repeat;
+      background-position: right 11px center, 0 0;
+      box-shadow: 0 1px 2px rgba(58, 56, 66, 0.06);
+      appearance: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .toolbar-select:hover {
+      border-color: #b5adc4;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%235a5270' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"),
+        linear-gradient(180deg, #fff 0%, #ebe7f3 100%);
+    }
+    .toolbar-select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(139, 127, 168, 0.2);
+    }
+    #filterRound {
+      width: 100px;
+      flex: 0 0 100px;
+    }
+    #filterStatus {
+      width: 120px;
+      flex: 0 0 120px;
+    }
+    .toolbar .btn-excel {
+      font-weight: 500;
+      border-radius: 9px;
+      box-shadow: 0 1px 3px rgba(58, 56, 66, 0.08);
+      transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+    }
+    .toolbar .btn-excel:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 8px rgba(58, 56, 66, 0.12);
+    }
+    .toolbar .btn-excel-dl {
+      background: linear-gradient(180deg, #f8fbfd 0%, #e8f0f6 100%);
+      border-color: #b4c5d6;
+      color: #3d5568;
+    }
+    .toolbar .btn-excel-dl:hover:not(:disabled) {
+      background: linear-gradient(180deg, #fff 0%, #dce8f2 100%);
+      border-color: #9eb5ca;
+    }
+    .toolbar .btn-excel-up {
+      background: linear-gradient(180deg, #faf8fd 0%, #ebe7f3 100%);
+      border-color: #c4b8d6;
+      color: #5a5270;
+    }
+    .toolbar .btn-excel-up:hover:not(:disabled) {
+      background: linear-gradient(180deg, #fff 0%, #e0d8ee 100%);
+      border-color: #a898c0;
+    }
+    .toolbar .btn-hard-refresh {
+      background: linear-gradient(180deg, #fff7f4 0%, #ffe4da 100%);
+      border-color: #e4a78d;
+      color: #8a3d24;
+      font-weight: 700;
+    }
+    .toolbar .btn-hard-refresh:hover:not(:disabled) {
+      background: linear-gradient(180deg, #fff 0%, #ffd8ca 100%);
+      border-color: #d88f73;
+    }
+
+    .btn {
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: linear-gradient(180deg, #fff 0%, #f5f3f8 100%);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 1px 2px rgba(58, 56, 66, 0.06);
+      transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--accent-soft);
+      border-color: #c5b8d6;
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn.primary {
+      background: var(--accent);
+      border-color: #7a6f96;
+      color: #fff;
+    }
+    .btn.primary:hover:not(:disabled) { background: #7a6f96; }
+    .btn.danger {
+      color: var(--danger);
+      border-color: #e0c4c4;
+    }
+    .btn.mode-edit {
+      background: #e8f0e8;
+      border-color: #b8d4b8;
+    }
+    .btn.mode-read.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .toolbar .msg-bar {
+      display: none;
+      margin: 0;
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      line-height: 1.3;
+      white-space: nowrap;
+      max-width: min(360px, 42vw);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toolbar .msg-bar.show { display: inline-block; }
+    .toolbar .msg-bar-divider { display: none; }
+    .toolbar .msg-bar.show + .msg-bar-divider { display: block; }
+    .msg-bar.error {
+      background: #fceeee;
+      color: #8b4545;
+      border: 1px solid #e8cccc;
+    }
+    .msg-bar.success {
+      background: #eef6f0;
+      color: #3d6b4a;
+      border: 1px solid #c5dcc8;
+    }
+    .msg-bar.info {
+      background: #f0eef6;
+      color: #5a5270;
+      border: 1px solid #ddd6ea;
+    }
+
+    .mode-badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 12px;
+      background: #eef1f6;
+      color: var(--text-muted);
+    }
+    .mode-badge.edit {
+      background: #e8f0e8;
+      color: #3d6b4a;
+    }
+
+    .grid-wrap {
+      width: fit-content;
+      min-width: 100%;
+      overflow: visible;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+      box-shadow: 0 1px 4px var(--shadow);
+      box-sizing: border-box;
+    }
+    th[data-col="owner"],
+    td[data-col="owner"] {
+      width: 72px;
+      min-width: 72px;
+      max-width: 120px;
+    }
+    th[data-col="memo"],
+    td[data-col="memo"] {
+      width: 140px;
+      min-width: 100px;
+      max-width: 200px;
+    }
+
+    table.schedule-grid {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: 100%;
+      table-layout: fixed;
+      font-size: 12px;
+    }
+    table.schedule-grid th,
+    table.schedule-grid td {
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 0;
+      vertical-align: middle;
+      white-space: nowrap;
+      overflow: hidden;
+      box-sizing: border-box;
+      background-clip: padding-box;
+    }
+    table.schedule-grid thead th {
+      font-weight: 600;
+      text-align: center;
+      font-size: 11px;
+      padding: 6px 4px;
+    }
+
+    th.col-base { background: #f0eef4; color: #5a5270; }
+    th.menu-group-label {
+      background: #f0eef4;
+      color: #5a5270;
+    }
+    th.col-meta-group {
+      background: #f0eef4;
+      color: #5a5270;
+    }
+    th.group-design { background: var(--design-head); color: #5c5470; }
+    th.group-publish { background: var(--publish-head); color: #4a5568; }
+    th.group-dev { background: var(--dev-head); color: #4a5c4a; }
+    th.col-design { background: var(--design-bg); color: #5c5470; }
+    th.col-publish { background: var(--publish-bg); color: #4a5568; }
+    th.col-dev { background: var(--dev-bg); color: #4a5c4a; }
+    th.col-meta { background: #f0eef4; color: #5a5270; }
+
+    td.cell-design { background: var(--design-cell); }
+    td.cell-publish { background: var(--publish-cell); }
+    td.cell-dev { background: var(--dev-cell); }
+
+    tr.data-row:hover td.col-check,
+    tr.data-row:hover td.col-no,
+    tr.data-row:hover td.col-lv { background: #f3f1f6; }
+    tr.data-row:hover td.cell-design { background: #e8e4ef; }
+    tr.data-row:hover td.cell-publish { background: #dce4eb; }
+    tr.data-row:hover td.cell-dev { background: #dae4da; }
+    tr.data-row.selected td {
+      background-color: var(--selected) !important;
+    }
+    tr.data-row.selected td.col-check,
+    tr.data-row.selected td.col-no,
+    tr.data-row.selected td.col-lv {
+      background-color: #e5dfd9 !important;
+    }
+    tr.data-row.selected td.cell-design { background-color: #e8e4ea !important; }
+    tr.data-row.selected td.cell-publish { background-color: #e4e8ee !important; }
+    tr.data-row.selected td.cell-dev { background-color: #e2eae2 !important; }
+    body.menu-schedule-read-mode tr.data-row {
+      cursor: default;
+    }
+    body.menu-schedule-read-mode tr.data-row td.col-check {
+      cursor: default;
+    }
+
+    td.col-auto .cell-inner,
+    th.col-auto .cell-inner {
+      padding: 4px 6px;
+    }
+    .cell-inner {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      min-height: 28px;
+      padding: 4px 6px;
+      border: none;
+      background: transparent;
+      font: inherit;
+      color: inherit;
+      box-sizing: border-box;
+    }
+    input.cell-inner:not([type="date"]) {
+      overflow-x: auto;
+    }
+    .cell-inner:disabled {
+      cursor: default;
+      color: var(--text);
+    }
+    input.cell-inner[type="date"] {
+      min-width: 118px;
+    }
+    td.date-range-invalid {
+      box-shadow: inset 0 0 0 2px #c47a7a;
+      background: #fdf5f5 !important;
+    }
+    td.date-range-invalid input.cell-inner {
+      color: #8b4545;
+    }
+    select.cell-inner {
+      min-width: 0;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    select.cell-inner:disabled { cursor: default; }
+    .cell-inner.cell-readonly {
+      cursor: default;
+      user-select: text;
+    }
+    body.menu-schedule-read-mode tr.data-row td:not(.col-check) .cell-inner {
+      pointer-events: none;
+    }
+
+        /* No 컬럼 읽기 모드: 스핀 버튼 숨기기 */
+        body.menu-schedule-read-mode td.col-no input[type=number] {
+                -webkit-appearance: textfield;
+                appearance: textfield;
+                padding-left: 2px;
+                padding-right: 2px;
+        }
+        body.menu-schedule-read-mode td.col-no input[type=number]::-webkit-inner-spin-button,
+        body.menu-schedule-read-mode td.col-no input[type=number]::-webkit-outer-spin-button {
+                -webkit-appearance: none;
+                appearance: none;
+                margin: 0;
+        }
+    td.col-check { text-align: center; background: #faf9fc; }
+    td.col-no { text-align: center; }
+    td.col-effort { text-align: center; }
+    td.col-effort .cell-inner { text-align: center; }
+
+    .col-phase-status { text-align: center; width: 52px; min-width: 52px; }
+        .phase-status-btn { display: inline-block; padding: 2px 5px; border-radius: 4px; border: none; cursor: pointer; font-size: 11px; font-weight: 600; width: 44px; text-align: center; font-family: inherit; }
+        .phase-status-btn.status-대기 { background: #e8e4f0; color: #5e4fa0; }
+        .phase-status-btn.status-진행 { background: #d4e8ff; color: #1a5bbf; }
+          .phase-status-btn.status-완료 { background: #d4f0e0; color: #1a7a45; }
+        .phase-status-btn.status-홀딩 { background: #ffecd4; color: #b05a00; }
+        body.menu-schedule-read-mode .phase-status-btn { cursor: default; pointer-events: none; }
+              .menu-col-measure {
+                      position: absolute;
+      visibility: hidden;
+      white-space: nowrap;
+      font-size: 12px;
+      font-family: inherit;
+      pointer-events: none;
+      padding-left: 6px;
+      padding-right: 6px;
+      box-sizing: content-box;
+    }
+    td.col-memo { white-space: normal; }
+
+    .empty-filter {
+      padding: 40px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    input[type="file"] { display: none; }
+
+    @media (max-width: 1100px) {
+      .kpi-row {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      .menu-schedule-toolbar-right {
+        margin-left: auto;
+        justify-content: flex-end;
+      }
+      .toolbar-search {
+        width: 100%;
+        max-width: 100%;
+        flex: 1 1 100%;
+      }
+      #filterRound,
+      #filterStatus {
+        flex: 0 0 auto;
+      }
+    }
+    @media (max-width: 768px) {
+      .kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .kpi-card.period {
+        grid-column: span 2;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="menu-schedule-layout menu-schedule-container page-stack">
+    <header class="page-header">
+      <input
+        type="text"
+        id="pageTitleInput"
+        class="page-title-input"
+        value="IC 디자인 리뉴얼 | 메뉴별 일정표"
+        maxlength="80"
+        spellcheck="false"
+        aria-label="화면 제목"
+      />
+    </header>
+
+    <section class="kpi-row" id="kpiRow" aria-label="요약 KPI"></section>
+
+    <div class="toolbar">
+      <div class="menu-schedule-toolbar-inner">
+        <div class="menu-schedule-toolbar-left">
+          <div class="toolbar-admin-block admin-only">
+            <span class="mode-badge" id="modeBadge">읽기 모드</span>
+            <button type="button" class="btn mode-read active" id="btnReadMode">읽기</button>
+            <button type="button" class="btn mode-edit" id="btnEditMode">편집</button>
+            <span class="divider"></span>
+            <button type="button" class="btn" id="btnAddRow" disabled>+ 행 추가</button>
+            <button type="button" class="btn danger" id="btnDeleteRows" disabled>선택 삭제</button>
+          </div>
+          <div class="toolbar-filters">
+            <input
+              type="search"
+              class="toolbar-search"
+              id="searchInput"
+              placeholder="검색 (화면ID, 화면명, LV, 담당자…)"
+            />
+            <select class="toolbar-select" id="filterRound" aria-label="차수 필터">
+              <option value="">차수: 전체</option>
+              <option value="1차">1차</option>
+              <option value="2차">2차</option>
+              <option value="3차">3차</option>
+            </select>
+            <select class="toolbar-select" id="filterStatus" aria-label="상태 필터">
+              <option value="">상태: 전체</option>
+              <option value="대기">대기</option>
+              <option value="진행">진행</option>
+              <option value="완료">완료</option>
+              <option value="보류">보류</option>
+            </select>
+          </div>
+        </div>
+        <div class="menu-schedule-toolbar-right">
+          <button type="button" class="btn btn-hard-refresh" id="btnHardRefresh" title="Ctrl+F5처럼 캐시 무시 새로고침">새로고침</button>
+          <div class="toolbar-admin-block admin-only">
+            <span class="divider"></span>
+            <button type="button" class="btn btn-excel btn-excel-dl" id="btnExportExcel">Excel 다운로드</button>
+            <button type="button" class="btn btn-excel btn-excel-up" id="btnImportExcel">Excel 업로드</button>
+            <input type="file" id="excelFileInput" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden />
+          </div>
+          <div class="toolbar-admin-block toolbar-sheet-actions admin-only" aria-label="시트 연동">
+            <div class="msg-bar" id="msgBar" role="status"></div>
+            <span class="divider msg-bar-divider"></span>
+            <button type="button" class="btn primary" id="btnLoad">불러오기</button>
+            <button type="button" class="btn primary" id="btnSave" disabled>저장</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-wrap" id="gridWrap">
+      <table class="schedule-grid" id="scheduleTable">
+        <colgroup id="scheduleColgroup">
+          <col data-col="check" />
+          <col data-col="no" />
+          <col data-col="lv1" />
+          <col data-col="lv2" />
+          <col data-col="lv3" />
+          <col data-col="lv4" />
+          <col data-col="screenId" />
+          <col data-col="screenName" />
+          <col data-col="round" />
+          <col data-col="status" />
+          <col data-col="designEffort" />
+          <col data-col="designStart" />
+          <col data-col="designEnd" />
+          <col data-col="designStatus" />
+          <col data-col="publishEffort" />
+          <col data-col="publishStart" />
+          <col data-col="publishEnd" />
+          <col data-col="publishStatus" />
+          <col data-col="devEffort" />
+          <col data-col="devStart" />
+          <col data-col="devEnd" />
+          <col data-col="devStatus" />
+          <col data-col="owner" />
+          <col data-col="memo" />
+        </colgroup>
+        <thead>
+          <tr class="group-row">
+            <th rowspan="2" class="col-base col-check" data-col="check">선택</th>
+            <th rowspan="2" class="col-base col-no" data-col="no">No</th>
+            <th colspan="4" class="menu-group-label">메뉴 구분</th>
+            <th rowspan="2" class="col-base col-auto" data-col="screenId">화면ID</th>
+            <th rowspan="2" class="col-base col-auto" data-col="screenName">화면명</th>
+            <th rowspan="2" class="col-base" data-col="round">차수</th>
+            <th rowspan="2" class="col-base" data-col="status">상태</th>
+            <th colspan="4" class="group-design">디자인 일정</th>
+            <th colspan="4" class="group-publish">퍼블 일정</th>
+            <th colspan="4" class="group-dev">개발 일정</th>
+            <th colspan="2" class="col-meta-group">담당 · 비고</th>
+          </tr>
+          <tr class="col-row">
+            <th class="col-base col-lv col-auto" data-col="lv1">LV1</th>
+            <th class="col-base col-lv col-auto" data-col="lv2">LV2</th>
+            <th class="col-base col-lv col-auto" data-col="lv3">LV3</th>
+            <th class="col-base col-lv col-auto" data-col="lv4">LV4</th>
+            <th class="col-design" data-col="designEffort">공수</th>
+            <th class="col-design" data-col="designStart">디자인 시작일</th>
+            <th class="col-design" data-col="designEnd">디자인 종료일</th>
+            <th class="col-design col-phase-status" data-col="designStatus">완료</th>
+            <th class="col-publish" data-col="publishEffort">공수</th>
+            <th class="col-publish" data-col="publishStart">퍼블 시작일</th>
+            <th class="col-publish" data-col="publishEnd">퍼블 종료일</th>
+            <th class="col-publish col-phase-status" data-col="publishStatus">완료</th>
+            <th class="col-dev" data-col="devEffort">공수</th>
+            <th class="col-dev" data-col="devStart">개발 시작일</th>
+            <th class="col-dev" data-col="devEnd">개발 종료일</th>
+            <th class="col-dev col-phase-status" data-col="devStatus">완료</th>
+            <th class="col-meta" data-col="owner">담당자</th>
+            <th class="col-meta" data-col="memo">비고</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/menu-schedule/menu-schedule-auth.js"></script>
+  <script type="module">
+    import { mountRequestsTeamBar } from "./js/requests/requests-team-bar.js?v=1.4.25";
+    mountRequestsTeamBar("menu-schedule");
+  </script>
+  <script>
+(function () {
+  "use strict";
+
+  let isSuperAdmin = false;
+
+  const LS_ROWS = "menu-schedule-rows-backup-v1";
+  const LS_TITLE = "menu-schedule-page-title-v1";
+  const DEFAULT_PAGE_TITLE = "IC 디자인 리뉴얼 | 메뉴별 일정표";
+  const DEFAULT_GAS_URL =
+    "https://script.google.com/macros/s/AKfycbwJsAkOi8MvoZxcGgKs8RKIsDt7nAWo1SRkerWsUrSn0eEG7lNn6SIuEdbIutJU5BWC/exec";
+  const API_PROXY = "/api/menu-schedule";
+  const GAS_ACCESS_HINT =
+    "Apps Script → 배포 관리 → 연필 → 액세스 「모든 사용자」(Anyone) → 새 버전 배포. " +
+    "「Google 계정이 있는 사용자」만으로는 WBS에서 저장이 안 됩니다.";
+  const GAS_SAVE_LOGIN_ERR =
+    "Apps Script가 로그인 화면을 반환했습니다. 배포 액세스를 「모든 사용자」로 바꾼 뒤 새 버전 배포하세요.";
+
+  const CSV_HEADERS = [
+    "no", "lv1", "lv2", "lv3", "lv4", "screenId", "screenName", "round", "status",
+    "designEffort", "designStart", "designEnd", "designStatus",
+    "publishEffort", "publishStart", "publishEnd", "publishStatus",
+    "devEffort", "devStart", "devEnd", "devStatus",
+    "owner", "memo", "deleted", "updatedAt", "updatedBy", "revision"
+  ];
+
+  const ROUND_OPTIONS = ["1차", "2차", "3차"];
+  const STATUS_OPTIONS = ["대기", "진행", "완료", "보류"];
+  const MENU_AUTO_COLS = ["lv1", "lv2", "lv3", "lv4", "screenId", "screenName"];
+  const MENU_AUTO_HEADERS = {
+    lv1: "LV1", lv2: "LV2", lv3: "LV3", lv4: "LV4",
+    screenId: "화면ID", screenName: "화면명"
+  };
+  const SCHEDULE_COLUMN_ORDER = [
+    "check", "no", "lv1", "lv2", "lv3", "lv4", "screenId", "screenName",
+    "round", "status",
+    "designEffort", "designStart", "designEnd", "designStatus",
+    "publishEffort", "publishStart", "publishEnd", "publishStatus",
+    "devEffort", "devStart", "devEnd", "devStatus",
+    "owner", "memo"
+  ];
+  const SCHEDULE_PHASES = [
+    { effortKey: "designEffort", startKey: "designStart", endKey: "designEnd", statusKey: "designStatus", cellClass: "cell-design" },
+    { effortKey: "publishEffort", startKey: "publishStart", endKey: "publishEnd", statusKey: "publishStatus", cellClass: "cell-publish" },
+    { effortKey: "devEffort", startKey: "devStart", endKey: "devEnd", statusKey: "devStatus", cellClass: "cell-dev" }
+  ];
+  const EFFORT_FIELDS = ["designEffort", "publishEffort", "devEffort"];
+  const MENU_COL_MIN = { check: 36, no: 0 };
+  /** 셀 .cell-inner 좌·우 패딩(각 6px)을 컬럼 너비에 포함 */
+  const MENU_COL_PAD_X = 6;
+  const DATE_FIELDS = ["designStart", "designEnd", "publishStart", "publishEnd", "devStart", "devEnd"];
+  const DATE_RANGE_PAIRS = [
+    { startKey: "designStart", endKey: "designEnd", label: "디자인" },
+    { startKey: "publishStart", endKey: "publishEnd", label: "퍼블" },
+    { startKey: "devStart", endKey: "devEnd", label: "개발" }
+  ];
+  const DATE_END_KEYS = {
+    designEnd: "designStart",
+    publishEnd: "publishStart",
+    devEnd: "devStart"
+  };
+  const DATE_START_KEYS = {
+    designStart: "designEnd",
+    publishStart: "publishEnd",
+    devStart: "devEnd"
+  };
+
+  let rows = [];
+  let pendingSoftDeletes = [];
+  let menuScheduleDateMod = null;
+  let menuScheduleRevisionMod = null;
+  let menuMeasureEl = null;
+  let menuWidthRaf = 0;
+  let editMode = false;
+  let selectedIds = new Set();
+
+  const el = {
+    pageTitleInput: document.getElementById("pageTitleInput"),
+    btnLoad: document.getElementById("btnLoad"),
+    btnSave: document.getElementById("btnSave"),
+    msgBar: document.getElementById("msgBar"),
+    kpiRow: document.getElementById("kpiRow"),
+    modeBadge: document.getElementById("modeBadge"),
+    btnReadMode: document.getElementById("btnReadMode"),
+    btnEditMode: document.getElementById("btnEditMode"),
+    btnAddRow: document.getElementById("btnAddRow"),
+    btnDeleteRows: document.getElementById("btnDeleteRows"),
+    searchInput: document.getElementById("searchInput"),
+    filterRound: document.getElementById("filterRound"),
+    filterStatus: document.getElementById("filterStatus"),
+    btnHardRefresh: document.getElementById("btnHardRefresh"),
+    btnExportExcel: document.getElementById("btnExportExcel"),
+    btnImportExcel: document.getElementById("btnImportExcel"),
+    excelFileInput: document.getElementById("excelFileInput"),
+    tableBody: document.getElementById("tableBody"),
+  };
+
+  function showMsg(text, type) {
+    if (!isSuperAdmin) return;
+    el.msgBar.textContent = text;
+    el.msgBar.className = "msg-bar show " + (type || "info");
+  }
+  function hideMsg() {
+    el.msgBar.className = "msg-bar";
+    el.msgBar.textContent = "";
+  }
+
+  function getGasUrl() {
+    return DEFAULT_GAS_URL;
+  }
+
+  function applyPageTitle(title) {
+    const t = String(title || "").trim() || DEFAULT_PAGE_TITLE;
+    el.pageTitleInput.value = t;
+    document.title = t;
+    try {
+      localStorage.setItem(LS_TITLE, t);
+    } catch (_) {}
+  }
+
+  function backupRowsLocal() {
+    try {
+      localStorage.setItem(LS_ROWS, JSON.stringify(rows));
+    } catch (_) {}
+  }
+
+  function restoreRowsLocal() {
+    try {
+      const raw = localStorage.getItem(LS_ROWS);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length) {
+        rows = parsed.map(normalizeRow);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function normalizeDateValue(v) {
+    if (v == null || v === "") return "";
+    if (v instanceof Date && !isNaN(v.getTime())) return formatDateYmd(v);
+    const s = String(v).trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return formatDateYmd(d);
+    const d2 = parseDate(s);
+    return d2 ? formatDateYmd(d2) : "";
+  }
+
+  /** 저장 직전: 화면 input 값 → rows (날짜는 change 전에 저장 눌러도 반영) */
+  function syncRowsFromTable() {
+    el.tableBody.querySelectorAll("[data-field][data-row-index]").forEach(function (node) {
+      const index = Number(node.getAttribute("data-row-index"));
+      const field = node.getAttribute("data-field");
+      if (isNaN(index) || !field || rows[index] == null) return;
+      let val = node.value;
+      if (DATE_FIELDS.indexOf(field) >= 0) val = normalizeDateValue(val);
+      rows[index][field] = val;
+    });
+  }
+
+  function parseRowRevision(v) {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+  }
+
+  function getUpdatedByLabel() {
+    const d = window.__menuScheduleAuthReady;
+    const u = d && d.user;
+    if (!u) return "";
+    return u.email || u.displayName || u.uid || "";
+  }
+
+  function markRowDirty(index) {
+    if (rows[index]) rows[index]._dirty = true;
+  }
+
+  function rowForApi(row) {
+    const out = {};
+    CSV_HEADERS.forEach(function (k) {
+      if (row[k] != null && row[k] !== undefined) out[k] = row[k];
+    });
+    out.revision = parseRowRevision(row._loadedRevision != null ? row._loadedRevision : row.revision);
+    return out;
+  }
+
+  function normalizeRow(r, index) {
+    const base = {
+      no: index != null ? index + 1 : 1,
+      lv1: "", lv2: "", lv3: "", lv4: "",
+      screenId: "", screenName: "",
+      round: "1차", status: "대기",
+      designEffort: "", designStart: "", designEnd: "", designStatus: "대기",
+      publishEffort: "", publishStart: "", publishEnd: "", publishStatus: "대기",
+      devEffort: "", devStart: "", devEnd: "", devStatus: "대기",
+      owner: "", memo: "", deleted: false,
+      updatedAt: "", updatedBy: "", revision: 0,
+      _loadedRevision: 0, _dirty: false
+    };
+    if (!r || typeof r !== "object") return { ...base };
+    const out = { ...base };
+    CSV_HEADERS.forEach(function (k) {
+      if (r[k] == null || r[k] === undefined) return;
+      if (DATE_FIELDS.indexOf(k) >= 0) out[k] = normalizeDateValue(r[k]);
+      else if (EFFORT_FIELDS.indexOf(k) >= 0) out[k] = normalizeEffortValue(r[k]);
+      else if (k === "revision") out[k] = parseRowRevision(r[k]);
+      else if (k === "deleted") out[k] = String(r[k]).trim().toLowerCase() === "true";
+      else out[k] = String(r[k]);
+    });
+    const n = Number(out.no);
+    if (!isNaN(n) && out.no !== "") out.no = n;
+    out._loadedRevision = parseRowRevision(out.revision);
+    out._dirty = !!r._dirty;
+    return out;
+  }
+
+  function buildApiUrl(action) {
+    const base = getGasUrl();
+    const sep = base.indexOf("?") >= 0 ? "&" : "?";
+    return base + sep + "action=" + encodeURIComponent(action);
+  }
+
+  function parseGasJson(text, loginMsg) {
+    const t = String(text || "").trim();
+    if (t.startsWith("<!") || t.includes("accounts.google.com")) {
+      throw new Error(loginMsg || GAS_ACCESS_HINT);
+    }
+    try {
+      return JSON.parse(t);
+    } catch (_) {
+      throw new Error("서버 응답을 JSON으로 읽을 수 없습니다.");
+    }
+  }
+
+  function assertGasOk(data, fallbackMsg) {
+    if (!data || !data.ok) throw new Error((data && data.error) || fallbackMsg);
+    return data;
+  }
+
+  /** script.google.com 직접 fetch는 CORS 차단 → JSONP */
+  function gasFetchJsonp(url) {
+    return new Promise(function (resolve, reject) {
+      const cb = "_menuScheduleJsonp_" + Date.now();
+      const sep = url.indexOf("?") >= 0 ? "&" : "?";
+      const src = url + sep + "callback=" + encodeURIComponent(cb);
+      const timer = setTimeout(function () {
+        cleanup();
+        reject(new Error("요청 시간 초과"));
+      }, 90000);
+      function cleanup() {
+        clearTimeout(timer);
+        try { delete window[cb]; } catch (_) {}
+        if (script.parentNode) script.parentNode.removeChild(script);
+      }
+      window[cb] = function (data) {
+        cleanup();
+        resolve(data);
+      };
+      const script = document.createElement("script");
+      script.src = src;
+      script.onerror = function () {
+        cleanup();
+        reject(new Error("스크립트 로드 실패 — " + GAS_ACCESS_HINT));
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function applyPageTitleFromServer(pageTitle) {
+    const t = String(pageTitle || "").trim();
+    if (t) applyPageTitle(t);
+  }
+
+  async function fetchSheetData() {
+    const url = buildApiUrl("list");
+    try {
+      const data = assertGasOk(await gasFetchJsonp(url), "불러오기 실패");
+      const loadedRows = Array.isArray(data.rows) ? data.rows.map(normalizeRow) : [];
+      return { rows: loadedRows, pageTitle: data.pageTitle };
+    } catch (e) {
+      const msg = String(e.message || e);
+      if (msg.includes("Failed to fetch")) {
+        throw new Error(GAS_ACCESS_HINT);
+      }
+      throw e;
+    }
+  }
+
+  async function fetchRevisions(screenIds) {
+    const ids = (screenIds || []).filter(function (s) { return String(s || "").trim(); });
+    if (!ids.length) return {};
+    const url =
+      buildApiUrl("getRevisions") +
+      "&screenIds=" +
+      encodeURIComponent(ids.join(","));
+    const data = assertGasOk(await gasFetchJsonp(url), "revision 조회 실패");
+    return data.revisions || {};
+  }
+
+  /** 브라우저 → script.google.com POST는 CORS로 차단됨. WBS Functions 프록시 사용 */
+  async function postMenuScheduleApi(body) {
+    let res;
+    try {
+      res = await fetch(API_PROXY, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (netErr) {
+      throw new Error("요청 실패: " + (netErr.message || netErr));
+    }
+    const text = await res.text();
+    return parseGasJson(text, GAS_SAVE_LOGIN_ERR);
+  }
+
+  async function checkRevisionsBeforeSave(dirtyRows, deletes) {
+    const mod = await getMenuScheduleRevision();
+    const ids = dirtyRows
+      .map(function (r) { return String(r.screenId || "").trim(); })
+      .concat(deletes.map(function (d) { return d.screenId; }));
+    const unique = Array.from(new Set(ids.filter(Boolean)));
+    if (!unique.length) return true;
+    const revMap = await fetchRevisions(unique);
+    for (let i = 0; i < dirtyRows.length; i++) {
+      const r = dirtyRows[i];
+      const sid = String(r.screenId || "").trim();
+      const server = revMap[sid];
+      if (!server || !server.exists) continue;
+      const loaded = parseRowRevision(r._loadedRevision != null ? r._loadedRevision : r.revision);
+      const chk = mod.checkRevisionConflict(loaded, server.revision);
+      if (chk.conflict) {
+        showMsg(mod.MENU_SCHEDULE_REVISION_CONFLICT_MESSAGE, "error");
+        return false;
+      }
+    }
+    for (let j = 0; j < deletes.length; j++) {
+      const d = deletes[j];
+      const server = revMap[d.screenId];
+      if (!server || !server.exists) continue;
+      const chk = mod.checkRevisionConflict(d.revision, server.revision);
+      if (chk.conflict) {
+        showMsg(mod.MENU_SCHEDULE_REVISION_CONFLICT_MESSAGE, "error");
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function getMenuScheduleRevision() {
+    if (!menuScheduleRevisionMod) {
+      menuScheduleRevisionMod = await import("./js/menu-schedule/menu-schedule-revision.js?v=1.4.210");
+    }
+    return menuScheduleRevisionMod;
+  }
+
+  let menuScheduleExcelMod = null;
+  async function getMenuScheduleExcel() {
+    if (!menuScheduleExcelMod) {
+      menuScheduleExcelMod = await import("./js/menu-schedule/menu-schedule-excel.js");
+    }
+    return menuScheduleExcelMod;
+  }
+
+  async function getMenuScheduleDateValidate() {
+    if (!menuScheduleDateMod) {
+      menuScheduleDateMod = await import("./js/menu-schedule/menu-schedule-date-validate.js");
+    }
+    return menuScheduleDateMod;
+  }
+
+  function isDateRangeInvalid(row, startKey, endKey) {
+    const s = parseDate(row[startKey]);
+    const e = parseDate(row[endKey]);
+    return !!(s && e && s > e);
+  }
+
+  function sanitizeAllRowDateRanges() {
+    const notes = [];
+    rows.forEach(function (row, index) {
+      DATE_RANGE_PAIRS.forEach(function (pair) {
+        if (!isDateRangeInvalid(row, pair.startKey, pair.endKey)) return;
+        row[pair.endKey] = row[pair.startKey];
+        row._dirty = true;
+        notes.push("No." + (row.no != null ? row.no : index + 1) + " " + pair.label);
+      });
+    });
+    return notes;
+  }
+
+  async function validateRowsDateRangesForSave() {
+    const mod = await getMenuScheduleDateValidate();
+    return mod.validateAllRowDateRanges(rows, function (row) {
+      const id = row.screenId ? String(row.screenId) : "";
+      return "No." + row.no + (id ? " (" + id + ")" : "");
+    });
+  }
+
+  function updateDateInputConstraints(inp, index, field) {
+    const r = rows[index];
+    if (!r || inp.type !== "date") return;
+    const endKey = DATE_START_KEYS[field];
+    const startKey = DATE_END_KEYS[field];
+    if (endKey) {
+      inp.max = r[endKey] && !isEmptyDateValue(r[endKey]) ? normalizeDateValue(r[endKey]) : "";
+      inp.min = "";
+    }
+    if (startKey) {
+      inp.min = r[startKey] && !isEmptyDateValue(r[startKey]) ? normalizeDateValue(r[startKey]) : "";
+      inp.max = "";
+    }
+  }
+
+  function isEmptyDateValue(v) {
+    const s = String(v ?? "").trim();
+    return !s || s === "연도-월-일" || s === "0000-00-00";
+  }
+
+  function updateRowDateInputsInDom(index) {
+    const tr = el.tableBody.querySelector('tr[data-index="' + index + '"]');
+    if (!tr) return;
+    tr.querySelectorAll('input[type="date"][data-field]').forEach(function (node) {
+      const f = node.getAttribute("data-field");
+      if (DATE_FIELDS.indexOf(f) < 0 || !rows[index]) return;
+      node.value = rows[index][f] ? normalizeDateValue(rows[index][f]) : "";
+      updateDateInputConstraints(node, index, f);
+    });
+    tr.querySelectorAll("td.col-date").forEach(function (td) {
+      const inp = td.querySelector("input[data-field]");
+      if (!inp) return;
+      const f = inp.getAttribute("data-field");
+      const endK = DATE_START_KEYS[f];
+      const startK = DATE_END_KEYS[f];
+      const invalid =
+        (endK && isDateRangeInvalid(rows[index], f, endK)) ||
+        (startK && isDateRangeInvalid(rows[index], startK, f));
+      td.classList.toggle("date-range-invalid", invalid);
+    });
+  }
+
+  function syncTableRowSelection() {
+    el.tableBody.querySelectorAll("tr.data-row").forEach(function (tr) {
+      const idx = Number(tr.dataset.index);
+      const on = selectedIds.has(idx);
+      tr.classList.toggle("selected", on);
+      const cb = tr.querySelector('td.col-check input[type="checkbox"]');
+      if (cb) cb.checked = on;
+    });
+    el.btnDeleteRows.disabled = !editMode || selectedIds.size === 0;
+  }
+
+  function applyRowSelection(index, checked) {
+    if (!editMode) {
+      selectedIds.clear();
+      if (checked) selectedIds.add(index);
+    } else if (checked) {
+      selectedIds.add(index);
+    } else {
+      selectedIds.delete(index);
+    }
+    syncTableRowSelection();
+  }
+
+  function setEditMode(on) {
+    if (on && !isSuperAdmin) on = false;
+    const wasEdit = editMode;
+    editMode = !!on;
+    if (wasEdit !== editMode) selectedIds.clear();
+    document.body.classList.toggle("menu-schedule-edit-mode", editMode);
+    document.body.classList.toggle("menu-schedule-read-mode", !editMode);
+    el.modeBadge.textContent = editMode ? "편집 모드" : "읽기 모드";
+    el.modeBadge.className = "mode-badge" + (editMode ? " edit" : "");
+    el.btnReadMode.classList.toggle("active", !editMode);
+    el.btnEditMode.classList.toggle("active", editMode);
+    el.btnAddRow.disabled = !editMode;
+    el.btnDeleteRows.disabled = !editMode || selectedIds.size === 0;
+    el.btnSave.disabled = !editMode;
+    renderTable();
+  }
+
+  function renumberRows() {
+    rows.forEach(function (r, i) {
+      r.no = i + 1;
+    });
+  }
+
+  function parseDate(s) {
+    if (!s || !String(s).trim()) return null;
+    const d = new Date(String(s).trim() + "T00:00:00");
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  function formatDateYmd(d) {
+    if (!d) return "—";
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function normalizeEffortValue(v) {
+    const s = String(v ?? "").trim();
+    if (!s) return "";
+    const n = parseFloat(s);
+    return isFinite(n) && n > 0 ? String(n) : "";
+  }
+
+  function isWeekendDate(d) {
+    const day = d.getDay();
+    return day === 0 || day === 6;
+  }
+
+  /** 공수 N(워킹데이) → 시작일부터 토·일 제외 N일째가 종료일 (WBS businessDaysBetween과 동일) */
+  function calcEndFromEffort(startYmd, effort) {
+    if (isEmptyDateValue(startYmd)) return "";
+    const n = parseFloat(String(effort ?? "").trim());
+    if (!isFinite(n) || n <= 0) return "";
+    const start = parseDate(normalizeDateValue(startYmd));
+    if (!start) return "";
+    let remaining = Math.max(1, Math.ceil(n));
+    const d = new Date(start.getTime());
+    while (remaining > 0) {
+      if (!isWeekendDate(d)) remaining--;
+      if (remaining > 0) d.setDate(d.getDate() + 1);
+    }
+    const out = formatDateYmd(d);
+    return out === "—" ? "" : out;
+  }
+
+  function applyEffortEndDate(row, changedField) {
+    if (!row) return false;
+    let updated = false;
+    SCHEDULE_PHASES.forEach(function (p) {
+      if (changedField !== p.effortKey && changedField !== p.startKey) return;
+      const end = calcEndFromEffort(row[p.startKey], row[p.effortKey]);
+      if (end) {
+        row[p.endKey] = end;
+        updated = true;
+      }
+    });
+    return updated;
+  }
+
+  function dateRangeMinMax(startKey, endKey) {
+    let min = null;
+    let max = null;
+    rows.forEach(function (r) {
+      const s = parseDate(r[startKey]);
+      const e = parseDate(r[endKey]);
+      if (s && e && s > e) return;
+      if (s) min = !min || s < min ? s : min;
+      if (e) max = !max || e > max ? e : max;
+    });
+    if (!min && !max) return "—";
+    if (min && max) return formatDateYmd(min) + " ~ " + formatDateYmd(max);
+    if (min) return formatDateYmd(min) + " ~";
+    return "~ " + formatDateYmd(max);
+  }
+
+  function renderKpi() {
+    const total = rows.length;
+    const r1 = rows.filter(function (r) { return r.round === "1차"; }).length;
+    const r2 = rows.filter(function (r) { return r.round === "2차"; }).length;
+    const r3 = rows.filter(function (r) { return r.round === "3차"; }).length;
+    const doneTotal = rows.filter(function (r) { return r.status === "완료"; }).length;
+    const doneR1 = rows.filter(function (r) { return r.round === "1차" && r.status === "완료"; }).length;
+    const doneR2 = rows.filter(function (r) { return r.round === "2차" && r.status === "완료"; }).length;
+    const doneR3 = rows.filter(function (r) { return r.round === "3차" && r.status === "완료"; }).length;
+    const items = [
+      { label: "전체 화면 수", value: String(total), done: doneTotal, kind: "total" },
+      { label: "1차 화면 수", value: String(r1), done: doneR1 },
+      { label: "2차 화면 수", value: String(r2), done: doneR2 },
+      { label: "3차 화면 수", value: String(r3), done: doneR3 },
+      { label: "디자인 전체 기간", value: dateRangeMinMax("designStart", "designEnd"), period: true, kind: "design" },
+      { label: "퍼블 전체 기간", value: dateRangeMinMax("publishStart", "publishEnd"), period: true, kind: "publish" },
+      { label: "개발 전체 기간", value: dateRangeMinMax("devStart", "devEnd"), period: true, kind: "dev" }
+    ];
+    el.kpiRow.innerHTML = items.map(function (it) {
+      let cls = "kpi-card";
+      if (it.kind === "total") cls += " total";
+      if (it.period) cls += " period period-" + it.kind;
+      const valueHtml = it.done != null
+        ? '<div class="kpi-stats">' +
+          '<span class="kpi-count">' + escapeHtml(it.value) + "</span>" +
+          '<span class="kpi-sep" aria-hidden="true">|</span>' +
+          '<span class="kpi-done">완료 ' + escapeHtml(String(it.done)) + "</span>" +
+          "</div>"
+        : '<div class="value">' + escapeHtml(it.value) + "</div>";
+      return '<div class="' + cls + '">' +
+        '<div class="label">' + escapeHtml(it.label) + '</div>' +
+        valueHtml +
+        "</div>";
+    }).join("");
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function measureMenuTextPx(text) {
+    if (!menuMeasureEl) {
+      menuMeasureEl = document.createElement("span");
+      menuMeasureEl.className = "menu-col-measure";
+      document.body.appendChild(menuMeasureEl);
+    }
+    menuMeasureEl.textContent = String(text ?? "");
+    return Math.ceil(menuMeasureEl.getBoundingClientRect().width);
+  }
+
+  function applyMenuScheduleColumnWidths() {
+    const table = document.getElementById("scheduleTable");
+    const wrap = document.getElementById("gridWrap");
+    if (!table) return;
+    if (!rows.length) {
+      return;
+    }
+
+    const minWidths = { check: MENU_COL_MIN.check };
+    let noMax = measureMenuTextPx("No");
+    rows.forEach(function (r) {
+      const v = String(r.no != null ? r.no : "").trim();
+      if (v) noMax = Math.max(noMax, measureMenuTextPx(v));
+    });
+    minWidths.no = Math.max(measureMenuTextPx("No"), noMax);
+
+    MENU_AUTO_COLS.forEach(function (key) {
+      let max = measureMenuTextPx(MENU_AUTO_HEADERS[key]);
+      rows.forEach(function (r) {
+        const v = String(r[key] != null ? r[key] : "").trim();
+        if (v) max = Math.max(max, measureMenuTextPx(v));
+      });
+      minWidths[key] = max;
+    });
+
+    const fixedCols = {
+      round: 56, status: 64,
+      designEffort: 48, designStart: 124, designEnd: 124, designStatus: 52,
+      publishEffort: 48, publishStart: 124, publishEnd: 124, publishStatus: 52,
+      devEffort: 48, devStart: 124, devEnd: 124, devStatus: 52,
+      owner: 72, memo: 140
+    };
+    Object.keys(fixedCols).forEach(function (key) {
+      minWidths[key] = fixedCols[key];
+    });
+
+    const keys = Object.keys(minWidths);
+    let totalMin = 0;
+    keys.forEach(function (key) { totalMin += minWidths[key]; });
+
+    const pageEl = document.querySelector(".page");
+    const avail = pageEl ? pageEl.clientWidth : document.documentElement.clientWidth;
+    const fillContainer = avail >= totalMin;
+    table.style.width = fillContainer ? "100%" : totalMin + "px";
+
+    let sumScaled = 0;
+    const scaled = {};
+    keys.forEach(function (key) {
+      scaled[key] = fillContainer ? (minWidths[key] * avail / totalMin) : minWidths[key];
+      sumScaled += scaled[key];
+    });
+
+    const pct = {};
+    keys.forEach(function (key) {
+      pct[key] = (scaled[key] / sumScaled) * 100;
+    });
+
+    const colgroup = document.getElementById("scheduleColgroup");
+    SCHEDULE_COLUMN_ORDER.forEach(function (key) {
+      const col = colgroup && colgroup.querySelector('[data-col="' + key + '"]');
+      if (col) col.style.width = pct[key].toFixed(4) + "%";
+    });
+    table.querySelectorAll("th[data-col], td[data-col]").forEach(function (cell) {
+      cell.style.width = "";
+      cell.style.minWidth = "";
+      cell.style.maxWidth = "";
+    });
+
+  }
+
+  function scheduleMenuColumnWidths() {
+    cancelAnimationFrame(menuWidthRaf);
+    menuWidthRaf = requestAnimationFrame(applyMenuScheduleColumnWidths);
+  }
+
+  function rowMatchesFilter(r) {
+    const q = (el.searchInput.value || "").trim().toLowerCase();
+    const roundF = el.filterRound.value;
+    const statusF = el.filterStatus.value;
+    if (roundF && r.round !== roundF) return false;
+    if (statusF && r.status !== statusF) return false;
+    if (!q) return true;
+    const hay = [
+      r.lv1, r.lv2, r.lv3, r.lv4,
+      r.screenId, r.screenName, r.owner, r.memo, r.round, r.status
+    ].join(" ").toLowerCase();
+    return hay.indexOf(q) >= 0;
+  }
+
+  function rowDomId(index) {
+    return "row-" + index;
+  }
+
+  async function bindRowChange(index, field, value) {
+    if (!editMode || !rows[index]) return;
+    if (DATE_FIELDS.indexOf(field) >= 0) rows[index][field] = normalizeDateValue(value);
+    else if (EFFORT_FIELDS.indexOf(field) >= 0) rows[index][field] = normalizeEffortValue(value);
+    else rows[index][field] = value;
+    markRowDirty(index);
+    const effortAdjusted = applyEffortEndDate(rows[index], field);
+    const mod = await getMenuScheduleDateValidate();
+    const fix = mod.applyDateRangeDefense(rows[index], field);
+    if (fix.adjusted || effortAdjusted) {
+      if (fix.adjusted) showMsg(fix.message, "info");
+      updateRowDateInputsInDom(index);
+    }
+    backupRowsLocal();
+    renderKpi();
+  }
+
+  function makeInput(index, field, type, extra) {
+    const r = rows[index];
+    const inp = document.createElement("input");
+    inp.className = "cell-inner";
+    inp.disabled = !editMode;
+    inp.type = type || "text";
+    inp.setAttribute("data-field", field);
+    inp.setAttribute("data-row-index", String(index));
+    inp.value = r[field] != null ? r[field] : "";
+    if (DATE_FIELDS.indexOf(field) >= 0 && inp.value) {
+      inp.value = normalizeDateValue(inp.value);
+    }
+    if (extra) Object.assign(inp, extra);
+    if (type === "date") updateDateInputConstraints(inp, index, field);
+    function syncField() {
+      bindRowChange(index, field, inp.value);
+    }
+    inp.addEventListener("change", syncField);
+    if (type === "date" || DATE_FIELDS.indexOf(field) >= 0) {
+      inp.addEventListener("input", syncField);
+    }
+    if (MENU_AUTO_COLS.indexOf(field) >= 0) {
+      inp.addEventListener("input", scheduleMenuColumnWidths);
+    }
+    if (EFFORT_FIELDS.indexOf(field) >= 0) {
+      inp.addEventListener("input", syncField);
+    }
+    return inp;
+  }
+
+  function makeSelect(index, field, options) {
+    const r = rows[index];
+    const value = r[field] != null ? String(r[field]) : "";
+    if (!editMode) {
+      const span = document.createElement("span");
+      span.className = "cell-inner cell-readonly";
+      span.textContent = value;
+      return span;
+    }
+    const sel = document.createElement("select");
+    sel.className = "cell-inner";
+    sel.setAttribute("data-field", field);
+    sel.setAttribute("data-row-index", String(index));
+    sel.disabled = !editMode;
+    options.forEach(function (opt) {
+      const o = document.createElement("option");
+      o.value = opt;
+      o.textContent = opt;
+      if (r[field] === opt) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (r[field] && options.indexOf(r[field]) < 0) {
+      const o = document.createElement("option");
+      o.value = r[field];
+      o.textContent = r[field];
+      o.selected = true;
+      sel.insertBefore(o, sel.firstChild);
+    }
+    sel.addEventListener("change", function () {
+      bindRowChange(index, field, sel.value);
+    });
+    return sel;
+  }
+
+  function renderTable() {
+    const frag = document.createDocumentFragment();
+    let visible = 0;
+    rows.forEach(function (r, index) {
+      if (!rowMatchesFilter(r)) return;
+      visible++;
+      const tr = document.createElement("tr");
+      tr.className = "data-row" + (selectedIds.has(index) ? " selected" : "");
+      tr.dataset.index = String(index);
+
+      const tdCheck = document.createElement("td");
+      tdCheck.className = "col-check";
+      tdCheck.dataset.col = "check";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = selectedIds.has(index);
+      cb.setAttribute("aria-label", "행 " + (r.no != null ? r.no : index + 1) + " 선택");
+      cb.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+      });
+      cb.addEventListener("change", function () {
+        applyRowSelection(index, cb.checked);
+      });
+      tdCheck.appendChild(cb);
+      tr.appendChild(tdCheck);
+
+      if (!editMode) {
+        tr.addEventListener("click", function (ev) {
+          if (ev.target.closest("td.col-check")) return;
+          const toggleOff = selectedIds.has(index) && selectedIds.size === 1;
+          applyRowSelection(index, !toggleOff);
+        });
+      }
+
+      function addDataCell(cls, colKey, content) {
+        const td = document.createElement("td");
+        td.className = cls;
+        td.dataset.col = colKey;
+        if (typeof content === "string") {
+          const span = document.createElement("span");
+          span.className = "cell-inner";
+          span.textContent = content;
+          td.appendChild(span);
+        } else {
+          td.appendChild(content);
+        }
+        tr.appendChild(td);
+      }
+
+      addDataCell("col-no", "no", makeInput(index, "no", "number", { min: 1 }));
+      ["lv1", "lv2", "lv3", "lv4"].forEach(function (f) {
+        addDataCell("col-lv col-auto", f, makeInput(index, f));
+      });
+      addDataCell("col-screen-id col-auto", "screenId", makeInput(index, "screenId"));
+      addDataCell("col-screen-name col-auto", "screenName", makeInput(index, "screenName"));
+      addDataCell("col-round", "round", makeSelect(index, "round", ROUND_OPTIONS));
+      addDataCell("col-status", "status", makeSelect(index, "status", STATUS_OPTIONS));
+
+      SCHEDULE_PHASES.forEach(function (phase) {
+        const tdEffort = document.createElement("td");
+        tdEffort.className = phase.cellClass + " col-effort";
+        tdEffort.dataset.col = phase.effortKey;
+        tdEffort.appendChild(makeInput(index, phase.effortKey, "number", { min: 0, step: 0.5 }));
+        tr.appendChild(tdEffort);
+
+        [phase.startKey, phase.endKey].forEach(function (field) {
+          const td = document.createElement("td");
+          const endKey = DATE_START_KEYS[field];
+          const startKey = DATE_END_KEYS[field];
+          td.className = phase.cellClass + " col-date";
+          td.dataset.col = field;
+          if (
+            (endKey && isDateRangeInvalid(r, field, endKey)) ||
+            (startKey && isDateRangeInvalid(r, startKey, field))
+          ) {
+            td.classList.add("date-range-invalid");
+          }
+          td.appendChild(makeInput(index, field, "date"));
+          tr.appendChild(td);
+        });
+                if (phase.statusKey) {
+                                                         const tdStatus = document.createElement("td");
+                            tdStatus.className = phase.cellClass + " col-phase-status";
+                            tdStatus.dataset.col = phase.statusKey;
+                            const statusVal = r[phase.statusKey] || "대기";
+                            const statusBtn = document.createElement("button");
+                            statusBtn.className = "phase-status-btn status-" + statusVal;
+                            statusBtn.textContent = statusVal;
+                            statusBtn.addEventListener("click", function() {
+                                          const cycle = ["대기", "진행", "완료", "홀딩"];
+                                          const cur = rows[index][phase.statusKey] || "대기";
+                                          const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+                                          rows[index][phase.statusKey] = next;
+                                          markRowDirty(index);
+                                          statusBtn.textContent = next;
+                                          statusBtn.className = "phase-status-btn status-" + next;
+                            });
+                            tdStatus.appendChild(statusBtn);
+                            tr.appendChild(tdStatus);
+                }
+      });
+
+      addDataCell("col-owner", "owner", makeInput(index, "owner"));
+      const tdMemo = document.createElement("td");
+      tdMemo.className = "col-memo";
+      tdMemo.dataset.col = "memo";
+      tdMemo.appendChild(makeInput(index, "memo"));
+      tr.appendChild(tdMemo);
+
+      frag.appendChild(tr);
+    });
+
+    el.tableBody.innerHTML = "";
+    if (visible === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = SCHEDULE_COLUMN_ORDER.length;
+      td.className = "empty-filter";
+      td.textContent = rows.length === 0 ? "데이터가 없습니다. 불러오기 또는 행 추가를 사용하세요." : "검색/필터 조건에 맞는 행이 없습니다.";
+      tr.appendChild(td);
+      el.tableBody.appendChild(tr);
+    } else {
+      el.tableBody.appendChild(frag);
+    }
+    renderKpi();
+    scheduleMenuColumnWidths();
+  }
+
+  function addRow() {
+    if (!editMode) return;
+    let insertAt = rows.length;
+    if (selectedIds.size > 0) {
+      insertAt = Math.min.apply(null, Array.from(selectedIds));
+    }
+    rows.splice(insertAt, 0, normalizeRow({ _dirty: true, revision: 0 }, insertAt));
+    selectedIds.clear();
+    selectedIds.add(insertAt);
+    renumberRows();
+    backupRowsLocal();
+    el.btnDeleteRows.disabled = false;
+    renderTable();
+  }
+
+  function deleteSelected() {
+    if (!editMode || selectedIds.size === 0) return;
+    const indices = Array.from(selectedIds).sort(function (a, b) { return b - a; });
+    indices.forEach(function (i) {
+      const r = rows[i];
+      const sid = String(r.screenId || "").trim();
+      if (sid) {
+        pendingSoftDeletes.push({
+          screenId: sid,
+          revision: parseRowRevision(r._loadedRevision != null ? r._loadedRevision : r.revision),
+        });
+      }
+      rows.splice(i, 1);
+    });
+    selectedIds.clear();
+    renumberRows();
+    backupRowsLocal();
+    el.btnDeleteRows.disabled = true;
+    renderTable();
+  }
+
+  async function onLoad() {
+    hideMsg();
+    showMsg("불러오는 중…", "info");
+    try {
+      const sheet = await fetchSheetData();
+      rows = sheet.rows;
+      pendingSoftDeletes = [];
+      applyPageTitleFromServer(sheet.pageTitle);
+      sanitizeAllRowDateRanges();
+      if (rows.length === 0 && restoreRowsLocal()) {
+        showMsg("시트가 비어 있어 로컬 백업 데이터를 표시합니다.", "info");
+      } else {
+        backupRowsLocal();
+        showMsg("불러오기 완료 (" + rows.length + "건)", "success");
+      }
+      selectedIds.clear();
+      renderTable();
+    } catch (e) {
+      if (restoreRowsLocal()) {
+        renderTable();
+        showMsg("Google Sheets 연결 실패: " + e.message + " — 로컬 백업을 표시합니다.", "error");
+      } else {
+        showMsg("Google Sheets 연결 실패: " + e.message, "error");
+      }
+    }
+  }
+
+  async function onSave() {
+    if (!isSuperAdmin) return;
+    if (!editMode) return;
+    hideMsg();
+    syncRowsFromTable();
+    renumberRows();
+    const fixedNotes = sanitizeAllRowDateRanges();
+    const check = await validateRowsDateRangesForSave();
+    if (!check.ok) {
+      showMsg(check.errors[0] + (check.errors.length > 1 ? " 외 " + (check.errors.length - 1) + "건" : ""), "error");
+      renderTable();
+      return;
+    }
+    if (fixedNotes.length) {
+      showMsg("일정 보정 후 저장합니다: " + fixedNotes.slice(0, 3).join(", ") + (fixedNotes.length > 3 ? "…" : ""), "info");
+      renderTable();
+    }
+
+    const dirtyRows = rows.filter(function (r) { return r._dirty; });
+    if (!dirtyRows.length && !pendingSoftDeletes.length) {
+      showMsg("저장할 변경 사항이 없습니다.", "info");
+      return;
+    }
+    const missingId = dirtyRows.filter(function (r) { return !String(r.screenId || "").trim(); });
+    if (missingId.length) {
+      showMsg("화면ID(screenId)가 없는 행은 저장할 수 없습니다.", "error");
+      return;
+    }
+
+    showMsg("저장 전 revision 확인 중…", "info");
+    try {
+      const okRev = await checkRevisionsBeforeSave(dirtyRows, pendingSoftDeletes);
+      if (!okRev) return;
+
+      const updatedBy = getUpdatedByLabel();
+      const pageTitle = el.pageTitleInput.value.trim() || DEFAULT_PAGE_TITLE;
+      let deletedCount = 0;
+      let savedCount = 0;
+
+      if (pendingSoftDeletes.length) {
+        showMsg("삭제 반영 중…", "info");
+        const delData = await postMenuScheduleApi({
+          action: "softDelete",
+          items: pendingSoftDeletes,
+          updatedBy: updatedBy,
+          pageTitle: pageTitle,
+        });
+        if (!delData.ok) {
+          throw new Error(delData.error || "삭제 실패");
+        }
+        deletedCount = (delData.deleted || []).length;
+        pendingSoftDeletes = [];
+      }
+
+      if (dirtyRows.length) {
+        showMsg("변경 행 저장 중…", "info");
+        const saveData = assertGasOk(
+          await postMenuScheduleApi({
+            action: "saveRows",
+            rows: dirtyRows.map(rowForApi),
+            updatedBy: updatedBy,
+            pageTitle: pageTitle,
+          }),
+          "저장 실패"
+        );
+        savedCount = (saveData.updated || []).length + (saveData.created || []).length;
+        if ((saveData.failed || []).length) {
+          console.warn("[menu-schedule] save failed rows", saveData.failed);
+        }
+      }
+
+      await onLoad();
+      showMsg(
+        "저장 완료 · 반영 " + savedCount + "건" + (deletedCount ? " · 삭제 " + deletedCount + "건" : ""),
+        "success"
+      );
+    } catch (e) {
+      showMsg("저장 실패: " + e.message, "error");
+    }
+  }
+
+  async function exportExcel() {
+    try {
+      const mod = await getMenuScheduleExcel();
+      const name = "menu-schedule-" + formatDateYmd(new Date()) + ".xlsx";
+      mod.downloadMenuScheduleExcel(rows, name);
+      showMsg("Excel 다운로드 완료", "success");
+    } catch (e) {
+      showMsg("Excel 다운로드 실패: " + (e.message || e), "error");
+    }
+  }
+
+  async function hardRefreshPage() {
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(function (key) { return caches.delete(key); }));
+      }
+    } catch (_) {}
+    const next = new URL(window.location.href);
+    next.searchParams.set("_refresh", String(Date.now()));
+    window.location.replace(next.toString());
+  }
+
+  async function importExcelFromBuffer(buffer) {
+    if (!editMode) {
+      showMsg("Excel 업로드는 편집 모드에서만 가능합니다.", "error");
+      return;
+    }
+    const mod = await getMenuScheduleExcel();
+    const parsed = mod.parseMenuScheduleExcel(buffer);
+    showMsg("Excel screenId upsert 중…", "info");
+    try {
+      const result = assertGasOk(
+        await postMenuScheduleApi({
+          action: "importRows",
+          rows: parsed,
+          updatedBy: getUpdatedByLabel() || "excel-import",
+          pageTitle: el.pageTitleInput.value.trim() || DEFAULT_PAGE_TITLE,
+        }),
+        "Excel 반영 실패"
+      );
+      pendingSoftDeletes = [];
+      await onLoad();
+      const created = result.created != null ? result.created : 0;
+      const updated = result.updated != null ? result.updated : 0;
+      showMsg("Excel 반영 완료 · 신규 " + created + " · 수정 " + updated, "success");
+    } catch (e) {
+      showMsg("Excel 반영 실패: " + (e.message || e), "error");
+    }
+  }
+
+  el.pageTitleInput.addEventListener("input", function () {
+    document.title = el.pageTitleInput.value.trim() || DEFAULT_PAGE_TITLE;
+  });
+  el.pageTitleInput.addEventListener("change", function () {
+    applyPageTitle(el.pageTitleInput.value);
+  });
+  el.pageTitleInput.addEventListener("blur", function () {
+    applyPageTitle(el.pageTitleInput.value);
+  });
+
+  applyPageTitle(DEFAULT_PAGE_TITLE);
+  el.btnLoad.addEventListener("click", onLoad);
+  el.btnSave.addEventListener("click", onSave);
+  function onMenuScheduleAuth(ev) {
+    isSuperAdmin = !!(ev.detail && ev.detail.isSuperAdmin);
+    el.pageTitleInput.readOnly = !isSuperAdmin;
+    if (!isSuperAdmin) {
+      setEditMode(false);
+      hideMsg();
+    }
+  }
+  document.addEventListener("menu-schedule-auth", onMenuScheduleAuth);
+  if (window.__menuScheduleAuthReady) {
+    onMenuScheduleAuth({ detail: window.__menuScheduleAuthReady });
+  }
+
+  el.btnReadMode.addEventListener("click", function () { setEditMode(false); });
+  el.btnEditMode.addEventListener("click", function () { setEditMode(true); });
+  el.btnAddRow.addEventListener("click", addRow);
+  el.btnDeleteRows.addEventListener("click", deleteSelected);
+  el.searchInput.addEventListener("input", renderTable);
+  el.filterRound.addEventListener("change", renderTable);
+  el.filterStatus.addEventListener("change", renderTable);
+  el.btnHardRefresh.addEventListener("click", function () {
+    hardRefreshPage();
+  });
+  el.btnExportExcel.addEventListener("click", function () {
+    exportExcel();
+  });
+  el.btnImportExcel.addEventListener("click", function () { el.excelFileInput.click(); });
+  el.excelFileInput.addEventListener("change", function () {
+    const file = el.excelFileInput.files && el.excelFileInput.files[0];
+    el.excelFileInput.value = "";
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function () {
+      importExcelFromBuffer(reader.result).catch(function (e) {
+        showMsg("Excel 업로드 실패: " + (e.message || e), "error");
+      });
+    };
+    reader.readAsArrayBuffer(file);
+  });
+
+  window.addEventListener("resize", scheduleMenuColumnWidths);
+
+  if (restoreRowsLocal()) {
+    rows = rows.map(function (r, i) { return normalizeRow(r, i); });
+  } else {
+    rows = [];
+  }
+  document.body.classList.add("menu-schedule-read-mode");
+  setEditMode(false);
+  renderKpi();
+  if (getGasUrl()) onLoad();
+})();
+  </script>
+</body>
+</html>
